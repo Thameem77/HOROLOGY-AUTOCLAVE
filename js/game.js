@@ -77,6 +77,9 @@
       if (window.Escapement) {
         window.Escapement.update(dt, state);
       }
+      if (window.Mirrors) {
+        window.Mirrors.update(dt, state);
+      }
       if (window.Trays) {
         window.Trays.update(dt, state);
       }

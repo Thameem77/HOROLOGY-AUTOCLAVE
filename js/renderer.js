@@ -137,6 +137,10 @@
       window.Escapement.render(ctx, state);
     }
 
+    if (window.Mirrors) {
+      window.Mirrors.render(ctx, state);
+    }
+
     if (window.Autoclave) {
       window.Autoclave.render(ctx, state);
     }
