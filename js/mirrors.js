@@ -51,6 +51,8 @@
       visualAngleRad: (initialDeg * Math.PI) / 180,
       toggleFlash: 0,
       switchOn: false,
+      switchAnim: 0,
+      nearSwitch: false,
       corners: [],
       bounds: { x: 0, y: 0, w: 0, h: 0 },
     };
@@ -94,6 +96,7 @@
       const m = mirrors[i];
 
       const nearSwitch = Math.hypot(px - m.switchX, py - m.switchY) <= 58;
+      m.nearSwitch = nearSwitch;
       const clickedSwitch =
         clickJustPressed && pointer && Math.hypot(pointer.x - m.switchX, pointer.y - m.switchY) <= 24;
       const clickedMirror =
@@ -102,6 +105,10 @@
       if ((nearSwitch && gJustPressed) || clickedSwitch || clickedMirror) {
         rotateMirror45(m);
       }
+
+      // Smooth lever throw animation
+      const targetLever = m.switchOn ? 1 : -1;
+      m.switchAnim += (targetLever - m.switchAnim) * Math.min(1, dt * 16);
 
       // Smooth visual catch-up toward target angle
       const targetRad = (m.angleDeg * Math.PI) / 180;
@@ -161,22 +168,53 @@
     ctx.fillStyle = "#e8c882";
     ctx.fillText(`${m.id} ${m.angleDeg}°`, m.x, m.bounds.y - 4);
 
-    // Designated toggle switch
-    ctx.fillStyle = "#2d241c";
-    ctx.strokeStyle = "#c9a054";
-    ctx.lineWidth = 1.4;
-    ctx.fillRect(m.switchX - 10, m.switchY - 10, 20, 20);
-    ctx.strokeRect(m.switchX - 10, m.switchY - 10, 20, 20);
+    // Signal conduit line connecting switch to its mirror panel
+    ctx.strokeStyle =
+      m.toggleFlash > 0 ? "rgba(255, 224, 130, 0.85)" : "rgba(180, 140, 74, 0.25)";
+    ctx.lineWidth = m.toggleFlash > 0 ? 2 : 1.2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(m.switchX, m.switchY - 10);
+    ctx.lineTo(m.x, m.y + 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
+    // Activation pulse ring around switch
+    if (m.toggleFlash > 0) {
+      const p = 1 - m.toggleFlash / 0.45;
+      ctx.strokeStyle = `rgba(92, 184, 92, ${(1 - p) * 0.9})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(m.switchX, m.switchY, 12 + p * 18, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Designated toggle switch housing
+    ctx.fillStyle = "#2d241c";
+    ctx.strokeStyle = m.nearSwitch || m.toggleFlash > 0 ? "#ffd97d" : "#c9a054";
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(m.switchX - 11, m.switchY - 11, 22, 22);
+    ctx.strokeRect(m.switchX - 11, m.switchY - 11, 22, 22);
+
+    // Animated lever handle
+    ctx.strokeStyle = "#e8c882";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(m.switchX, m.switchY + 5);
+    ctx.lineTo(m.switchX + m.switchAnim * 6, m.switchY - 6);
+    ctx.stroke();
+
+    // Status lamp
     ctx.fillStyle = m.switchOn ? "#5cb85c" : "#f0ad4e";
     ctx.beginPath();
-    ctx.arc(m.switchX, m.switchY, 4.5, 0, Math.PI * 2);
+    ctx.arc(m.switchX + m.switchAnim * 6, m.switchY - 6, 3.5, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.font = "700 8px Consolas, monospace";
     ctx.textBaseline = "top";
-    ctx.fillStyle = "#c8b99e";
-    ctx.fillText(`[G] ${m.switchId}`, m.switchX, m.switchY + 12);
+    ctx.fillStyle = m.nearSwitch ? "#ffd97d" : "#c8b99e";
+    ctx.fillText(m.nearSwitch ? `[G] ${m.switchId} ROTATE` : `[G] ${m.switchId}`, m.switchX, m.switchY + 13);
 
     ctx.restore();
   }
