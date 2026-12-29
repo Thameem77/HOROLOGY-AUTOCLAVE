@@ -74,6 +74,9 @@
       if (window.Autoclave) {
         window.Autoclave.update(dt, state);
       }
+      if (window.Trays) {
+        window.Trays.update(dt, state);
+      }
     }
   }
 

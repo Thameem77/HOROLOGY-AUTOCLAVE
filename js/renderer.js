@@ -137,6 +137,10 @@
       window.Autoclave.render(ctx, state);
     }
 
+    if (window.Trays) {
+      window.Trays.render(ctx, state);
+    }
+
     if (window.Valves) {
       window.Valves.render(ctx, state);
     }
