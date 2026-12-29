@@ -109,6 +109,13 @@
     if (state.player) {
       lines.push(`ANIM: ${state.player.animState.toUpperCase()}`);
     }
+    if (state.autoclave && state.autoclave.chambers.length >= 2) {
+      const a = state.autoclave.chambers[0];
+      const b = state.autoclave.chambers[1];
+      lines.push(`NODE A: ${Math.round(a.pressure)}% (${a.status})`);
+      lines.push(`NODE B: ${Math.round(b.pressure)}% (${b.status})`);
+      lines.push(`DELTA:  ${Math.round(state.autoclave.pressureDifferential)}%`);
+    }
     lines.forEach((line, index) => {
       ctx.fillText(line, 16, 16 + index * 18);
     });

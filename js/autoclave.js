@@ -26,6 +26,8 @@
     return {
       flowOffset: 0,
       flowRate: 0,
+      avgPressure: 52,
+      pressureDifferential: 12,
       chambers: [
         {
           id: "A",
@@ -35,6 +37,10 @@
           w: 78,
           h: 108,
           pressure: 46,
+          deltaPerSec: 0,
+          peakPressure: 46,
+          minPressure: 46,
+          criticalTimer: 0,
           status: CHAMBER_STATES.NOMINAL,
           valveIds: ["V1", "V2", "V3"],
         },
@@ -46,6 +52,10 @@
           w: 78,
           h: 108,
           pressure: 58,
+          deltaPerSec: 0,
+          peakPressure: 58,
+          minPressure: 58,
+          criticalTimer: 0,
           status: CHAMBER_STATES.NOMINAL,
           valveIds: ["V4", "V5", "V6"],
         },
@@ -70,6 +80,8 @@
       valveMap[valves[i].id] = valves[i];
     }
 
+    const prevPressures = [sys.chambers[0].pressure, sys.chambers[1].pressure];
+
     // Apply valve influence to each chamber
     for (let i = 0; i < sys.chambers.length; i++) {
       const ch = sys.chambers[i];
@@ -91,12 +103,24 @@
     sys.flowRate = diff;
     sys.flowOffset += diff * dt * 2.2;
 
-    // Clamp & classify operational state independently
+    // Clamp, monitor rate-of-change, peaks, and classify operational state
     for (let i = 0; i < sys.chambers.length; i++) {
       const ch = sys.chambers[i];
       ch.pressure = Math.max(0, Math.min(100, ch.pressure));
+      ch.deltaPerSec = dt > 0 ? (ch.pressure - prevPressures[i]) / dt : 0;
+      if (ch.pressure > ch.peakPressure) ch.peakPressure = ch.pressure;
+      if (ch.pressure < ch.minPressure) ch.minPressure = ch.pressure;
       ch.status = classifyPressure(ch.pressure);
+
+      if (ch.status === CHAMBER_STATES.CRITICAL) {
+        ch.criticalTimer += dt;
+      } else {
+        ch.criticalTimer = Math.max(0, ch.criticalTimer - dt * 0.5);
+      }
     }
+
+    sys.avgPressure = (chA.pressure + chB.pressure) / 2;
+    sys.pressureDifferential = Math.abs(chA.pressure - chB.pressure);
   }
 
   function renderConduit(ctx, sys) {
@@ -225,12 +249,14 @@
     ctx.arc(0, -ch.h / 2, 4.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Text label badge above chamber
+    // Text label badge above chamber with live rate trend
+    const trend = ch.deltaPerSec > 0.3 ? "▲" : ch.deltaPerSec < -0.3 ? "▼" : "▬";
+    const rateSign = ch.deltaPerSec >= 0 ? "+" : "";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
     ctx.font = "700 10px Consolas, monospace";
     ctx.fillStyle = "#e8c882";
-    ctx.fillText(ch.name, 0, -ch.h / 2 - 18);
+    ctx.fillText(`${ch.name}  ${trend}${rateSign}${ch.deltaPerSec.toFixed(1)}/s`, 0, -ch.h / 2 - 18);
 
     ctx.font = "700 10px Consolas, monospace";
     ctx.fillStyle = style.color;
