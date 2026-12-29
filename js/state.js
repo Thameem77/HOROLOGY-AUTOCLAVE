@@ -28,6 +28,7 @@
       score: 0,
       level: 1,
       player: window.Player ? window.Player.createPlayer() : null,
+      escapement: window.Escapement ? window.Escapement.createSystem() : null,
       autoclave: window.Autoclave ? window.Autoclave.createSystem() : null,
       trays: window.Trays ? window.Trays.createTrays() : [],
       valves: window.Valves ? window.Valves.createValves() : [],

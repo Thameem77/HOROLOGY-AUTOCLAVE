@@ -133,6 +133,10 @@
       drawChamberFrame(state.elapsedTime);
     }
 
+    if (window.Escapement) {
+      window.Escapement.render(ctx, state);
+    }
+
     if (window.Autoclave) {
       window.Autoclave.render(ctx, state);
     }
