@@ -32,7 +32,6 @@
       coyoteTimer: 0,
       jumpBufferTimer: 0,
       jumpHeldPrev: false,
-      dropThroughTimer: 0,
       landSquash: 0,
       animState: "idle", // idle | walking | jumping | falling | interacting
       animTime: 0,
@@ -46,6 +45,15 @@
     return target;
   }
 
+  function aabbOverlap(a, b) {
+    return (
+      a.x < b.x + b.w &&
+      a.x + a.w > b.x &&
+      a.y < b.y + b.h &&
+      a.y + a.h > b.y
+    );
+  }
+
   function update(dt, state) {
     const p = state.player;
     if (!p) return;
@@ -53,7 +61,6 @@
     const keys = state.input.keys;
     const left = keys.ArrowLeft || keys.KeyA;
     const right = keys.ArrowRight || keys.KeyD;
-    const down = keys.ArrowDown || keys.KeyS;
     const jumpHeld = Boolean(keys.Space || keys.ArrowUp || keys.KeyW);
     const jumpJustPressed = jumpHeld && !p.jumpHeldPrev;
     const jumpJustReleased = !jumpHeld && p.jumpHeldPrev;
@@ -64,9 +71,6 @@
 
     if (p.interactTimer > 0) {
       p.interactTimer = Math.max(0, p.interactTimer - dt);
-    }
-    if (p.dropThroughTimer > 0) {
-      p.dropThroughTimer = Math.max(0, p.dropThroughTimer - dt);
     }
     if (p.landSquash > 0) {
       p.landSquash = Math.max(0, p.landSquash - dt * 5);
@@ -104,14 +108,6 @@
       p.vx = approach(p.vx, 0, decel * dt);
     }
 
-    // Drop through one-way platform when pressing Down while grounded above floor
-    if (down && p.onGround && p.y + p.h < PLAYER_CONFIG.FLOOR_Y - 4) {
-      p.dropThroughTimer = 0.22;
-      p.onGround = false;
-      p.coyoteTimer = 0;
-      p.vy = Math.max(p.vy, 60);
-    }
-
     // Jump using coyote time + jump buffer
     if (p.jumpBufferTimer > 0 && p.coyoteTimer > 0 && p.interactTimer === 0) {
       p.vy = PLAYER_CONFIG.JUMP_FORCE;
@@ -125,14 +121,13 @@
       p.vy *= PLAYER_CONFIG.JUMP_CUT_MULTIPLIER;
     }
 
-    // Gravity with terminal velocity
+    const platforms = window.Environment ? window.Environment.PLATFORMS : [];
     const wasOnGround = p.onGround;
-    const prevBottom = p.y + p.h;
-    p.vy = Math.min(p.vy + PLAYER_CONFIG.GRAVITY * dt, PLAYER_CONFIG.MAX_FALL_SPEED);
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
 
-    // Horizontal chamber bounds (inside side autoclave pipes)
+    // 1. Horizontal movement + solid AABB collision resolution
+    p.x += p.vx * dt;
+
+    // Chamber side wall bounds (inside side autoclave pipes)
     const minX = 68;
     const maxX = window.GameState.CONFIG.LOGICAL_WIDTH - 68 - p.w;
     if (p.x < minX) {
@@ -144,22 +139,45 @@
       if (p.vx > 0) p.vx = 0;
     }
 
-    // One-way platform collision
-    p.onGround = false;
-    const platforms = window.Environment ? window.Environment.PLATFORMS : [];
-    const nextBottom = p.y + p.h;
+    for (let i = 0; i < platforms.length; i++) {
+      const plat = platforms[i];
+      if (aabbOverlap(p, plat)) {
+        if (p.vx > 0) {
+          p.x = plat.x - p.w;
+          p.vx = 0;
+        } else if (p.vx < 0) {
+          p.x = plat.x + plat.w;
+          p.vx = 0;
+        }
+      }
+    }
 
-    if (p.vy >= 0 && p.dropThroughTimer === 0) {
-      for (let i = 0; i < platforms.length; i++) {
-        const plat = platforms[i];
-        const overlapsX = p.x + p.w - 4 > plat.x && p.x + 4 < plat.x + plat.w;
-        if (overlapsX && prevBottom <= plat.y + 8 && nextBottom >= plat.y) {
+    // 2. Vertical movement (gravity + terminal velocity) + solid AABB collision resolution
+    p.vy = Math.min(p.vy + PLAYER_CONFIG.GRAVITY * dt, PLAYER_CONFIG.MAX_FALL_SPEED);
+    p.y += p.vy * dt;
+    p.onGround = false;
+
+    for (let i = 0; i < platforms.length; i++) {
+      const plat = platforms[i];
+      if (aabbOverlap(p, plat)) {
+        if (p.vy >= 0) {
+          // Landing on top of the platform
           p.y = plat.y - p.h;
           p.vy = 0;
           p.onGround = true;
-          break;
+        } else {
+          // Hitting underside of the platform
+          p.y = plat.y + plat.h;
+          p.vy = 0;
         }
       }
+    }
+
+    // Chamber ceiling bound
+    const ceilingY = 44;
+    if (p.y < ceilingY) {
+      p.y = ceilingY;
+      if (p.vy < 0) p.vy = 0;
     }
 
     // Chamber floor collision
