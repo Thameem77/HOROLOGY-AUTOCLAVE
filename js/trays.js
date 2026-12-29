@@ -15,7 +15,7 @@
     COMPLETE: "#ffd97d",
   });
 
-  const STERILIZE_RATE = 8.5; // % per second when chamber is NOMINAL
+  const STERILIZE_DURATION = 12.0; // seconds required inside safe pressure band
   const INTERACT_RANGE = 62;
 
   let prevKeyF = false;
@@ -30,8 +30,10 @@
         y: 120,
         chamberId: "A",
         carried: false,
-        progress: 28,
+        timer: 3.4,
+        progress: (3.4 / STERILIZE_DURATION) * 100,
         status: TRAY_STATES.STERILIZING,
+        resetFlash: 0,
       },
       {
         id: "T2",
@@ -40,8 +42,10 @@
         y: 410 - 18,
         chamberId: null,
         carried: false,
+        timer: 0,
         progress: 0,
         status: TRAY_STATES.WAITING,
+        resetFlash: 0,
       },
     ];
   }
@@ -136,26 +140,43 @@
         continue;
       }
 
+      if (t.resetFlash > 0) {
+        t.resetFlash = Math.max(0, t.resetFlash - dt);
+      }
+
       if (t.chamberId) {
         const ch = findChamberById(state, t.chamberId);
         if (ch) {
           t.x = ch.x;
           t.y = ch.y + 6;
-          if (t.progress >= 100) {
+          if (t.timer >= STERILIZE_DURATION) {
+            t.timer = STERILIZE_DURATION;
             t.progress = 100;
             t.status = TRAY_STATES.COMPLETE;
           } else if (ch.status === "NOMINAL") {
+            // Advance sterilization timer only inside safe pressure band
             t.status = TRAY_STATES.STERILIZING;
-            t.progress = Math.min(100, t.progress + STERILIZE_RATE * dt);
-            if (t.progress >= 100) {
+            t.timer = Math.min(STERILIZE_DURATION, t.timer + dt);
+            t.progress = (t.timer / STERILIZE_DURATION) * 100;
+            if (t.timer >= STERILIZE_DURATION) {
               t.status = TRAY_STATES.COMPLETE;
               state.score += 100;
             }
+          } else if (ch.status === "CRITICAL") {
+            // Reset timer on critical overpressure
+            if (t.timer > 0) {
+              t.timer = 0;
+              t.progress = 0;
+              t.resetFlash = 0.8;
+            }
+            t.status = TRAY_STATES.PAUSED;
           } else {
+            // Pause timer when LOW or HIGH
             t.status = TRAY_STATES.PAUSED;
           }
         }
-      } else if (t.progress >= 100) {
+      } else if (t.timer >= STERILIZE_DURATION) {
+        t.progress = 100;
         t.status = TRAY_STATES.COMPLETE;
       } else {
         t.status = TRAY_STATES.WAITING;
@@ -201,17 +222,18 @@
     ctx.fillStyle = color;
     ctx.fillRect(-barW / 2 + 1, barY + 1, ((barW - 2) * t.progress) / 100, 3);
 
-    // Compact label & % badge
+    // Compact label & timer readout
     ctx.font = "700 8.5px Consolas, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    ctx.fillStyle = color;
-    ctx.fillText(`${t.id} ${Math.round(t.progress)}%`, 0, -h / 2 - 4);
-
-    if (t.status === TRAY_STATES.COMPLETE) {
-      ctx.fillStyle = "#ffd97d";
-      ctx.fillText("DONE", 0, -h / 2 - 13);
-    }
+    ctx.fillStyle = t.resetFlash > 0 ? "#d9534f" : color;
+    const labelText =
+      t.resetFlash > 0
+        ? "RESET!"
+        : t.status === TRAY_STATES.COMPLETE
+        ? `${t.id} DONE`
+        : `${t.id} ${t.timer.toFixed(1)}/${STERILIZE_DURATION.toFixed(0)}s`;
+    ctx.fillText(labelText, 0, -h / 2 - 4);
 
     ctx.restore();
   }
