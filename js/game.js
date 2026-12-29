@@ -65,6 +65,9 @@
 
     if (state.phase === STATES.PLAYING) {
       state.runTime += dt;
+      if (window.Player) {
+        window.Player.update(dt, state);
+      }
     }
   }
 

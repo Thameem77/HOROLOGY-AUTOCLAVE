@@ -27,6 +27,7 @@
       runTime: 0,
       score: 0,
       level: 1,
+      player: window.Player ? window.Player.createPlayer() : null,
       entities: [],
       input: {
         keys: {},

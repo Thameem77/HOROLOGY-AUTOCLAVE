@@ -106,6 +106,9 @@
       `TIME: ${state.runTime.toFixed(1)}s`,
       `SCORE: ${state.score}`,
     ];
+    if (state.player) {
+      lines.push(`ANIM: ${state.player.animState.toUpperCase()}`);
+    }
     lines.forEach((line, index) => {
       ctx.fillText(line, 16, 16 + index * 18);
     });
@@ -125,15 +128,18 @@
 
     switch (state.phase) {
       case STATES.MENU:
+        if (window.Player) window.Player.render(ctx, state.player);
         drawCenterPrompt("HOROLOGY AUTOCLAVE", "Press Enter or Space to start");
         break;
       case STATES.PLAYING:
-        drawCenterPrompt("CHAMBER ACTIVE", "Press P or Esc to pause");
+        if (window.Player) window.Player.render(ctx, state.player);
         break;
       case STATES.PAUSED:
+        if (window.Player) window.Player.render(ctx, state.player);
         drawCenterPrompt("PAUSED", "Press P or Esc to resume  •  R to reset");
         break;
       case STATES.GAME_OVER:
+        if (window.Player) window.Player.render(ctx, state.player);
         drawCenterPrompt("GAME OVER", "Press R or Enter to restart");
         break;
       default:
