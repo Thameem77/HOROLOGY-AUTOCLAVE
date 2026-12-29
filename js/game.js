@@ -71,6 +71,9 @@
       if (window.Valves) {
         window.Valves.update(dt, state);
       }
+      if (window.Autoclave) {
+        window.Autoclave.update(dt, state);
+      }
     }
   }
 

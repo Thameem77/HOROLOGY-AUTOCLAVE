@@ -28,6 +28,7 @@
       score: 0,
       level: 1,
       player: window.Player ? window.Player.createPlayer() : null,
+      autoclave: window.Autoclave ? window.Autoclave.createSystem() : null,
       valves: window.Valves ? window.Valves.createValves() : [],
       entities: [],
       input: {
