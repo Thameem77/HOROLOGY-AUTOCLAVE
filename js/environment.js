@@ -317,18 +317,94 @@
     ctx.restore();
   }
 
+  let machineryPhase = 0;
+  let lastElapsedTime = 0;
+  let currentSpeedMult = 1;
+
+  function drawMechanicalArm(ctx, pivotX, pivotY, crankR, armLen, phase, side) {
+    const crankAngle = phase * 1.15 * side;
+    const pinX = pivotX + Math.cos(crankAngle) * crankR;
+    const pinY = pivotY + Math.sin(crankAngle) * crankR;
+    const endX = pivotX + side * armLen;
+    const endY = pivotY + Math.sin(crankAngle) * 18;
+
+    ctx.save();
+
+    // Crank wheel
+    ctx.fillStyle = "#33261a";
+    ctx.strokeStyle = "#8c6d3f";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(pivotX, pivotY, crankR + 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Connecting linkage rod
+    ctx.strokeStyle = "#9c7a44";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(pinX, pinY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#d4af5f";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pinX, pinY);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    // Pivot pins
+    ctx.fillStyle = "#211912";
+    ctx.strokeStyle = "#e8c882";
+    ctx.lineWidth = 1.4;
+    [
+      [pinX, pinY],
+      [endX, endY],
+    ].forEach(([jx, jy]) => {
+      ctx.beginPath();
+      ctx.arc(jx, jy, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    ctx.restore();
+  }
+
   function render(ctx, state) {
     const { LOGICAL_WIDTH, LOGICAL_HEIGHT } = window.GameState.CONFIG;
     const t = state.elapsedTime;
+    const dt = Math.max(0, Math.min(0.1, t - lastElapsedTime));
+    lastElapsedTime = t;
+
+    // Synchronize background machinery speed to autoclave operating cycle
+    let targetSpeed = 1.0;
+    if (state.autoclave && state.autoclave.chambers.length > 0) {
+      const ch = state.autoclave.chambers;
+      if (ch.some((c) => c.status === "CRITICAL")) targetSpeed = 2.8;
+      else if (ch.some((c) => c.status === "HIGH")) targetSpeed = 1.75;
+      else if (ch.some((c) => c.status === "LOW")) targetSpeed = 0.45;
+      else targetSpeed = 1.0;
+    }
+    if (state.trays && state.trays.some((tr) => tr.status === "STERILIZING")) {
+      targetSpeed *= 1.25;
+    }
+    currentSpeedMult += (targetSpeed - currentSpeedMult) * Math.min(1, dt * 3);
+    machineryPhase += dt * currentSpeedMult;
 
     drawBackdrop(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Layered gear walls
+    // Layered synchronized gear walls
     for (let i = 0; i < BACKGROUND_GEARS.length; i++) {
-      drawGear(ctx, BACKGROUND_GEARS[i], t);
+      drawGear(ctx, BACKGROUND_GEARS[i], machineryPhase);
     }
 
-    drawPocketwatchComponents(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT, t);
+    // Moving mechanical linkage arms flanking the autoclave
+    drawMechanicalArm(ctx, 130, 360, 18, 92, machineryPhase, 1);
+    drawMechanicalArm(ctx, LOGICAL_WIDTH - 130, 360, 18, 92, machineryPhase, -1);
+
+    drawPocketwatchComponents(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT, machineryPhase);
     drawAutoclaveRibsAndPipes(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
     // Metallic platforms
