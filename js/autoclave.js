@@ -1,6 +1,14 @@
 (() => {
   "use strict";
 
+  const PRESSURE_LIMITS = Object.freeze({
+    MIN: 0,
+    SAFE_MIN: 25,
+    SAFE_MAX: 68,
+    HIGH_MAX: 88,
+    MAX: 100,
+  });
+
   const CHAMBER_STATES = Object.freeze({
     LOW: "LOW",
     NOMINAL: "NOMINAL",
@@ -16,9 +24,9 @@
   });
 
   function classifyPressure(p) {
-    if (p < 25) return CHAMBER_STATES.LOW;
-    if (p <= 68) return CHAMBER_STATES.NOMINAL;
-    if (p <= 88) return CHAMBER_STATES.HIGH;
+    if (p < PRESSURE_LIMITS.SAFE_MIN) return CHAMBER_STATES.LOW;
+    if (p <= PRESSURE_LIMITS.SAFE_MAX) return CHAMBER_STATES.NOMINAL;
+    if (p <= PRESSURE_LIMITS.HIGH_MAX) return CHAMBER_STATES.HIGH;
     return CHAMBER_STATES.CRITICAL;
   }
 
@@ -265,6 +273,92 @@
     ctx.restore();
   }
 
+  function renderPressureMeterHUD(ctx, sys, elapsedTime) {
+    const { LOGICAL_WIDTH } = window.GameState.CONFIG;
+    const panelW = 310;
+    const panelH = 62;
+    const panelX = (LOGICAL_WIDTH - panelW) / 2;
+    const panelY = 12;
+
+    const barX = panelX + 58;
+    const barW = panelW - 112;
+    const barH = 10;
+
+    const safeStart = barX + (PRESSURE_LIMITS.SAFE_MIN / 100) * barW;
+    const safeEnd = barX + (PRESSURE_LIMITS.SAFE_MAX / 100) * barW;
+
+    ctx.save();
+
+    // Panel backdrop
+    ctx.fillStyle = "rgba(18, 15, 12, 0.88)";
+    ctx.strokeStyle = "#8c6d3f";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header
+    ctx.font = "700 9px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "#e8c882";
+    ctx.fillText(
+      `SAFE RANGE: ${PRESSURE_LIMITS.SAFE_MIN}% – ${PRESSURE_LIMITS.SAFE_MAX}%`,
+      panelX + panelW / 2,
+      panelY + 6
+    );
+
+    sys.chambers.forEach((ch, idx) => {
+      const style = STATE_STYLE[ch.status];
+      const by = panelY + 21 + idx * 18;
+      const ratio = ch.pressure / 100;
+      const pulse = ch.status === CHAMBER_STATES.CRITICAL ? 0.55 + 0.45 * Math.sin(elapsedTime * 12) : 1;
+
+      // Label
+      ctx.font = "700 10px Consolas, monospace";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#c8b99e";
+      ctx.fillText(`NODE ${ch.id}`, panelX + 10, by + barH / 2);
+
+      // Bar track
+      ctx.fillStyle = "#101213";
+      ctx.fillRect(barX, by, barW, barH);
+
+      // Safe zone tint
+      ctx.fillStyle = "rgba(92, 184, 92, 0.22)";
+      ctx.fillRect(safeStart, by, safeEnd - safeStart, barH);
+
+      // Current pressure fill
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = style.color;
+      ctx.fillRect(barX, by + 1, Math.max(2, barW * ratio), barH - 2);
+      ctx.globalAlpha = 1;
+
+      // Safe limit markers
+      ctx.strokeStyle = "#5cb85c";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(safeStart, by - 1);
+      ctx.lineTo(safeStart, by + barH + 1);
+      ctx.moveTo(safeEnd, by - 1);
+      ctx.lineTo(safeEnd, by + barH + 1);
+      ctx.stroke();
+
+      // Status lamp + percentage
+      ctx.fillStyle = style.color;
+      ctx.beginPath();
+      ctx.arc(barX + barW + 10, by + barH / 2, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.textAlign = "right";
+      ctx.fillText(`${Math.round(ch.pressure)}%`, panelX + panelW - 10, by + barH / 2);
+    });
+
+    ctx.restore();
+  }
+
   function render(ctx, state) {
     const sys = state.autoclave;
     if (!sys) return;
@@ -273,9 +367,11 @@
     for (let i = 0; i < sys.chambers.length; i++) {
       renderChamber(ctx, sys.chambers[i], state.elapsedTime);
     }
+    renderPressureMeterHUD(ctx, sys, state.elapsedTime);
   }
 
   window.Autoclave = {
+    LIMITS: PRESSURE_LIMITS,
     STATES: CHAMBER_STATES,
     createSystem,
     update,
