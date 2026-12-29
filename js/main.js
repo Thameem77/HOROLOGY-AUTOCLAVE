@@ -11,6 +11,16 @@
       const { STATES } = window.GameState;
       const key = event.code;
 
+      if (
+        key === "Space" ||
+        key === "ArrowUp" ||
+        key === "ArrowDown" ||
+        key === "ArrowLeft" ||
+        key === "ArrowRight"
+      ) {
+        event.preventDefault();
+      }
+
       state.input.keys[key] = true;
 
       if (key === "Space" || key === "Enter") {

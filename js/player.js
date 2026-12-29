@@ -4,9 +4,17 @@
   const PLAYER_CONFIG = Object.freeze({
     WIDTH: 34,
     HEIGHT: 56,
-    MOVE_SPEED: 240,
-    JUMP_FORCE: -520,
-    GRAVITY: 1280,
+    MOVE_SPEED: 265,
+    GROUND_ACCEL: 2200,
+    GROUND_DECEL: 2400,
+    AIR_ACCEL: 1450,
+    AIR_DECEL: 650,
+    JUMP_FORCE: -535,
+    JUMP_CUT_MULTIPLIER: 0.48,
+    GRAVITY: 1320,
+    MAX_FALL_SPEED: 760,
+    COYOTE_TIME: 0.1,
+    JUMP_BUFFER_TIME: 0.12,
     INTERACT_DURATION: 0.45,
     FLOOR_Y: 568,
   });
@@ -21,10 +29,21 @@
       h: PLAYER_CONFIG.HEIGHT,
       facing: 1, // 1 = right, -1 = left
       onGround: true,
+      coyoteTimer: 0,
+      jumpBufferTimer: 0,
+      jumpHeldPrev: false,
+      dropThroughTimer: 0,
+      landSquash: 0,
       animState: "idle", // idle | walking | jumping | falling | interacting
       animTime: 0,
       interactTimer: 0,
     };
+  }
+
+  function approach(value, target, maxDelta) {
+    if (value < target) return Math.min(value + maxDelta, target);
+    if (value > target) return Math.max(value - maxDelta, target);
+    return target;
   }
 
   function update(dt, state) {
@@ -34,7 +53,11 @@
     const keys = state.input.keys;
     const left = keys.ArrowLeft || keys.KeyA;
     const right = keys.ArrowRight || keys.KeyD;
-    const jump = keys.Space || keys.ArrowUp || keys.KeyW;
+    const down = keys.ArrowDown || keys.KeyS;
+    const jumpHeld = Boolean(keys.Space || keys.ArrowUp || keys.KeyW);
+    const jumpJustPressed = jumpHeld && !p.jumpHeldPrev;
+    const jumpJustReleased = !jumpHeld && p.jumpHeldPrev;
+    p.jumpHeldPrev = jumpHeld;
     const interact = keys.KeyE;
 
     p.animTime += dt;
@@ -42,51 +65,95 @@
     if (p.interactTimer > 0) {
       p.interactTimer = Math.max(0, p.interactTimer - dt);
     }
+    if (p.dropThroughTimer > 0) {
+      p.dropThroughTimer = Math.max(0, p.dropThroughTimer - dt);
+    }
+    if (p.landSquash > 0) {
+      p.landSquash = Math.max(0, p.landSquash - dt * 5);
+    }
 
     // Trigger interaction animation on E when grounded
     if (interact && p.onGround && p.interactTimer === 0) {
       p.interactTimer = PLAYER_CONFIG.INTERACT_DURATION;
     }
 
-    // Horizontal movement (slowed slightly while interacting)
-    const moveDir = (right ? 1 : 0) - (left ? 1 : 0);
-    if (p.interactTimer > 0) {
-      p.vx = 0;
+    // Update coyote & jump buffer timers
+    if (p.onGround) {
+      p.coyoteTimer = PLAYER_CONFIG.COYOTE_TIME;
     } else {
-      p.vx = moveDir * PLAYER_CONFIG.MOVE_SPEED;
-      if (moveDir !== 0) {
-        p.facing = moveDir;
-      }
+      p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
     }
 
-    // Jump
-    if (jump && p.onGround && p.interactTimer === 0) {
+    if (jumpJustPressed) {
+      p.jumpBufferTimer = PLAYER_CONFIG.JUMP_BUFFER_TIME;
+    } else {
+      p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
+    }
+
+    // Horizontal acceleration & smooth deceleration
+    const moveDir = (right ? 1 : 0) - (left ? 1 : 0);
+    const accel = p.onGround ? PLAYER_CONFIG.GROUND_ACCEL : PLAYER_CONFIG.AIR_ACCEL;
+    const decel = p.onGround ? PLAYER_CONFIG.GROUND_DECEL : PLAYER_CONFIG.AIR_DECEL;
+
+    if (p.interactTimer > 0) {
+      p.vx = approach(p.vx, 0, PLAYER_CONFIG.GROUND_DECEL * dt);
+    } else if (moveDir !== 0) {
+      p.vx = approach(p.vx, moveDir * PLAYER_CONFIG.MOVE_SPEED, accel * dt);
+      p.facing = moveDir;
+    } else {
+      p.vx = approach(p.vx, 0, decel * dt);
+    }
+
+    // Drop through one-way platform when pressing Down while grounded above floor
+    if (down && p.onGround && p.y + p.h < PLAYER_CONFIG.FLOOR_Y - 4) {
+      p.dropThroughTimer = 0.22;
+      p.onGround = false;
+      p.coyoteTimer = 0;
+      p.vy = Math.max(p.vy, 60);
+    }
+
+    // Jump using coyote time + jump buffer
+    if (p.jumpBufferTimer > 0 && p.coyoteTimer > 0 && p.interactTimer === 0) {
       p.vy = PLAYER_CONFIG.JUMP_FORCE;
       p.onGround = false;
+      p.coyoteTimer = 0;
+      p.jumpBufferTimer = 0;
     }
 
-    // Gravity
+    // Variable jump height on early release
+    if (jumpJustReleased && p.vy < 0) {
+      p.vy *= PLAYER_CONFIG.JUMP_CUT_MULTIPLIER;
+    }
+
+    // Gravity with terminal velocity
+    const wasOnGround = p.onGround;
     const prevBottom = p.y + p.h;
-    p.vy += PLAYER_CONFIG.GRAVITY * dt;
+    p.vy = Math.min(p.vy + PLAYER_CONFIG.GRAVITY * dt, PLAYER_CONFIG.MAX_FALL_SPEED);
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
     // Horizontal chamber bounds (inside side autoclave pipes)
     const minX = 68;
     const maxX = window.GameState.CONFIG.LOGICAL_WIDTH - 68 - p.w;
-    if (p.x < minX) p.x = minX;
-    if (p.x > maxX) p.x = maxX;
+    if (p.x < minX) {
+      p.x = minX;
+      if (p.vx < 0) p.vx = 0;
+    }
+    if (p.x > maxX) {
+      p.x = maxX;
+      if (p.vx > 0) p.vx = 0;
+    }
 
     // One-way platform collision
     p.onGround = false;
     const platforms = window.Environment ? window.Environment.PLATFORMS : [];
     const nextBottom = p.y + p.h;
 
-    if (p.vy >= 0) {
+    if (p.vy >= 0 && p.dropThroughTimer === 0) {
       for (let i = 0; i < platforms.length; i++) {
         const plat = platforms[i];
         const overlapsX = p.x + p.w - 4 > plat.x && p.x + 4 < plat.x + plat.w;
-        if (overlapsX && prevBottom <= plat.y + 6 && nextBottom >= plat.y) {
+        if (overlapsX && prevBottom <= plat.y + 8 && nextBottom >= plat.y) {
           p.y = plat.y - p.h;
           p.vy = 0;
           p.onGround = true;
@@ -102,12 +169,17 @@
       p.onGround = true;
     }
 
+    // Landing squash feedback
+    if (!wasOnGround && p.onGround) {
+      p.landSquash = 1;
+    }
+
     // Determine animation state
     if (p.interactTimer > 0) {
       p.animState = "interacting";
     } else if (!p.onGround) {
       p.animState = p.vy < 0 ? "jumping" : "falling";
-    } else if (Math.abs(p.vx) > 5) {
+    } else if (Math.abs(p.vx) > 8) {
       p.animState = "walking";
     } else {
       p.animState = "idle";
@@ -181,6 +253,11 @@
     }
 
     ctx.translate(0, bob);
+
+    if (p.landSquash > 0) {
+      const s = p.landSquash * 0.12;
+      ctx.scale(1 + s, 1 - s);
+    }
 
     // Back leg
     drawLeg(ctx, -4, -18 - kneeLift * 0.3, -legSwing, "#2d241c", "#4d3c2b");
