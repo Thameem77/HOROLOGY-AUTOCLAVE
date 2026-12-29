@@ -116,8 +116,12 @@
     if (!ctx) return;
 
     const { STATES } = window.GameState;
-    clear();
-    drawChamberFrame(state.elapsedTime);
+    if (window.Environment) {
+      window.Environment.render(ctx, state);
+    } else {
+      clear();
+      drawChamberFrame(state.elapsedTime);
+    }
 
     switch (state.phase) {
       case STATES.MENU:
