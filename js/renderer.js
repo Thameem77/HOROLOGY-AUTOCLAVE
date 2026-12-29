@@ -126,6 +126,10 @@
       drawChamberFrame(state.elapsedTime);
     }
 
+    if (window.Valves) {
+      window.Valves.render(ctx, state);
+    }
+
     switch (state.phase) {
       case STATES.MENU:
         if (window.Player) window.Player.render(ctx, state.player);

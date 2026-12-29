@@ -68,6 +68,9 @@
       if (window.Player) {
         window.Player.update(dt, state);
       }
+      if (window.Valves) {
+        window.Valves.update(dt, state);
+      }
     }
   }
 
